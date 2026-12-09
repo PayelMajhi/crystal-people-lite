@@ -15,18 +15,28 @@ export default function LoginPage() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
+  const [employeeLoadError, setEmployeeLoadError] = useState("");
   const [error, setError] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    let active = true;
+
     async function loadEmployees() {
-      const { data, error } = await supabase
+      setLoadingEmployees(true);
+      setEmployeeLoadError("");
+
+      const { data, error: fetchError } = await supabase
         .from("employees")
         .select("employee_code, full_name")
         .order("full_name", { ascending: true });
 
-      if (error) {
-        console.error(error);
-        setError("Unable to load employee list.");
+      if (!active) return;
+
+      if (fetchError) {
+        console.error("Employee loading error:", fetchError);
+        setEmployees([]);
+        setEmployeeLoadError(fetchError.message);
       } else {
         setEmployees(data || []);
       }
@@ -35,7 +45,11 @@ export default function LoginPage() {
     }
 
     loadEmployees();
-  }, []);
+
+    return () => {
+      active = false;
+    };
+  }, [reloadCount]);
 
   async function handleLogin(event) {
     event.preventDefault();
@@ -55,7 +69,6 @@ export default function LoginPage() {
       ) {
         localStorage.setItem("role", "manager");
         localStorage.setItem("userName", "Crystal Manager");
-
         router.push("/manager");
         return;
       }
@@ -70,6 +83,18 @@ export default function LoginPage() {
       password !== "employee123"
     ) {
       setError("Invalid employee email or password.");
+      setLoading(false);
+      return;
+    }
+
+    if (loadingEmployees) {
+      setError("Please wait while the employee list loads.");
+      setLoading(false);
+      return;
+    }
+
+    if (employeeLoadError) {
+      setError("Employee list could not load. Please retry.");
       setLoading(false);
       return;
     }
@@ -101,6 +126,7 @@ export default function LoginPage() {
     setRole(nextRole);
     setEmail("");
     setPassword("");
+    setEmployeeCode("");
     setError("");
   }
 
@@ -179,6 +205,62 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleLogin}>
+            {role === "employee" && (
+              <>
+                <label className="field-label">Employee Name</label>
+
+                <select
+                  className="form-control"
+                  value={employeeCode}
+                  onChange={(event) => {
+                    setEmployeeCode(event.target.value);
+                    setError("");
+                  }}
+                  disabled={loadingEmployees || employees.length === 0}
+                  required
+                >
+                  <option value="">
+                    {loadingEmployees
+                      ? "Loading employees..."
+                      : employees.length === 0
+                      ? "No employees available"
+                      : "Select your name"}
+                  </option>
+
+                  {employees.map((employee) => (
+                    <option
+                      key={employee.employee_code}
+                      value={employee.employee_code}
+                    >
+                      {employee.full_name} ({employee.employee_code})
+                    </option>
+                  ))}
+                </select>
+
+                {loadingEmployees && (
+                  <p>Loading employee list from Supabase...</p>
+                )}
+
+                {!loadingEmployees && !employeeLoadError && (
+                  <p>
+                    {employees.length} employees available
+                  </p>
+                )}
+
+                {employeeLoadError && (
+                  <div className="login-error">
+                    Unable to load employees: {employeeLoadError}
+                    <button
+                      type="button"
+                      onClick={() => setReloadCount((count) => count + 1)}
+                    >
+                      Retry loading employees
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+
             <label className="field-label">Email Address</label>
 
             <input
@@ -205,43 +287,15 @@ export default function LoginPage() {
               required
             />
 
-            {role === "employee" && (
-              <>
-                <label className="field-label">Employee Name</label>
-
-                <select
-                  className="form-control"
-                  value={employeeCode}
-                  onChange={(event) =>
-                    setEmployeeCode(event.target.value)
-                  }
-                  disabled={loadingEmployees}
-                  required
-                >
-                  <option value="">
-                    {loadingEmployees
-                      ? "Loading employees..."
-                      : "Select your name"}
-                  </option>
-
-                  {employees.map((employee) => (
-                    <option
-                      key={employee.employee_code}
-                      value={employee.employee_code}
-                    >
-                      {employee.full_name} ({employee.employee_code})
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-
             {error && <div className="login-error">{error}</div>}
 
             <button
               className="primary-button"
               type="submit"
-              disabled={loading || loadingEmployees}
+              disabled={
+                loading ||
+                (role === "employee" && loadingEmployees)
+              }
             >
               {loading ? "Signing in..." : "Sign In to Workspace →"}
             </button>
