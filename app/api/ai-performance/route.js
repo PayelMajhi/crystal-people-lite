@@ -7,13 +7,16 @@ export async function POST(request) {
 
     if (!apiKey) {
       return Response.json(
-        { error: "Gemini API key is missing. Check .env.local." },
+        { error: "Gemini API key is missing." },
         { status: 500 }
       );
     }
 
-    const { employeeName, employeeCode, reviews } =
-      await request.json();
+    const {
+      employeeName,
+      employeeCode,
+      reviews,
+    } = await request.json();
 
     if (
       !employeeName ||
@@ -26,42 +29,95 @@ export async function POST(request) {
       );
     }
 
-    if (reviews.length === 0) {
+    // Keep only reviews belonging to the requested employee.
+    const verifiedReviews = reviews.filter(
+      (review) =>
+        String(review.employee_code).trim() ===
+        String(employeeCode).trim()
+    );
+
+    if (verifiedReviews.length === 0) {
       return Response.json(
-        { error: "No performance reviews available." },
+        {
+          error: "No matching reviews found for the selected employee.",
+        },
         { status: 400 }
       );
     }
 
-    // Sort reviews from newest to oldest
-    const sortedReviews = [...reviews].sort(
-      (a, b) =>
-        new Date(b.review_month) - new Date(a.review_month)
-    );
+    // Sort newest first and analyse up to three reviews.
+    const latestReviews = [...verifiedReviews]
+      .sort((a, b) => {
+        const dateDifference =
+          new Date(b.review_month) - new Date(a.review_month);
 
-    // Analyse only the latest two reviews
-    const latestReviews = sortedReviews.slice(0, 2).map((review) => ({
-      month: review.review_month,
-      outputQuality: review.output_quality,
-      attendance: review.attendance,
-      teamwork: review.teamwork,
-      feedback: review.comment || "No feedback provided",
-    }));
+        if (dateDifference !== 0) {
+          return dateDifference;
+        }
+
+        return (
+          new Date(b.created_at || 0) -
+          new Date(a.created_at || 0)
+        );
+      })
+      .slice(0, 3)
+      .map((review) => ({
+        employeeCode: String(review.employee_code),
+        reviewMonth: review.review_month,
+        outputQuality: Number(review.output_quality),
+        attendance: Number(review.attendance),
+        teamwork: Number(review.teamwork),
+        managerFeedback:
+          review.comment || "No manager feedback provided.",
+      }));
+
+    // Validate ratings before sending data to Gemini.
+    for (const review of latestReviews) {
+      const ratings = [
+        review.outputQuality,
+        review.attendance,
+        review.teamwork,
+      ];
+
+      if (
+        ratings.some(
+          (rating) =>
+            !Number.isInteger(rating) ||
+            rating < 1 ||
+            rating > 5
+        )
+      ) {
+        return Response.json(
+          { error: "Invalid performance ratings found." },
+          { status: 400 }
+        );
+      }
+    }
 
     const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `
 You are a professional HR performance analyst.
 
-Analyse the following employee performance data.
+Prepare a performance analysis using ONLY the supplied
+employee review records.
 
-Employee Name: ${employeeName}
-Employee ID: ${employeeCode}
+EMPLOYEE ID: ${employeeCode}
+EMPLOYEE NAME: ${employeeName}
 
-Performance Reviews:
-${JSON.stringify(latestReviews)}
+IMPORTANT IDENTITY RULES:
+- Analyse only employee ID ${employeeCode}.
+- The employee name is exactly ${employeeName}.
+- Never substitute another employee's name or ID.
+- Do not invent ratings, feedback, achievements or facts.
+- Do not combine information from different employees.
 
-Prepare a concise professional report using these seven headings:
+NUMBER OF REVIEWS ANALYSED: ${latestReviews.length}
+
+REVIEW DATA:
+${JSON.stringify(latestReviews, null, 2)}
+
+Write a clear, professional HR report with these sections:
 
 1. Overall Performance
 2. Output Quality
@@ -71,22 +127,23 @@ Prepare a concise professional report using these seven headings:
 6. Three Improvement Suggestions
 7. Manager Feedback
 
-Instructions:
+ANALYSIS REQUIREMENTS:
 - Ratings range from 1 to 5.
-- Use only the supplied ratings and comments.
-- Do not invent information.
-- Mention that the analysis uses ${latestReviews.length} review(s).
+- Explain the ratings using the supplied review data.
+- Compare performance across reviews when multiple reviews exist.
+- Mention positive patterns and areas needing improvement.
 - Give exactly three practical improvement suggestions.
-- Keep the report under 130 words.
-- Complete all seven sections.
-- Use clear, professional language.
+- If only one review exists, clearly state that the analysis is based on one review.
+- Do not claim a trend when there is insufficient historical data.
+- Keep the report concise, professional and easy to understand.
+- Do not mention any other employee.
 `;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
       contents: prompt,
       config: {
-        maxOutputTokens: 350,
+        maxOutputTokens: 700,
       },
     });
 
@@ -94,17 +151,29 @@ Instructions:
 
     if (!analysis || !analysis.trim()) {
       return Response.json(
-        { error: "Gemini returned an empty report. Please try again." },
+        { error: "Gemini returned an empty report." },
         { status: 502 }
       );
     }
+
+    // Add employee identity from verified application data,
+    // rather than relying on Gemini to generate it correctly.
+    const finalReport = `
+HR PERFORMANCE ANALYSIS REPORT
+
+Employee Name: ${employeeName}
+Employee ID: ${employeeCode}
+Reviews Analysed: ${latestReviews.length}
+
+${analysis.trim()}
+`;
 
     return Response.json({
       success: true,
       employeeName,
       employeeCode,
       reviewsAnalyzed: latestReviews.length,
-      analysis: analysis.trim(),
+      analysis: finalReport,
     });
 
   } catch (error) {
