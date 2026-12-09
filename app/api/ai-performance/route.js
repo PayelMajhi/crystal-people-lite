@@ -1,13 +1,16 @@
 
 import { GoogleGenAI } from "@google/genai";
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
 
 export async function POST(request) {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      return Response.json(
-        { error: "Gemini API key is missing." },
+      return NextResponse.json(
+        { success: false, error: "Gemini API key is missing." },
         { status: 500 }
       );
     }
@@ -18,65 +21,42 @@ export async function POST(request) {
       reviews,
     } = await request.json();
 
-    if (
-      !employeeName ||
-      !employeeCode ||
-      !Array.isArray(reviews)
-    ) {
-      return Response.json(
-        { error: "Invalid employee or review information." },
+    if (!employeeName || !employeeCode || !Array.isArray(reviews)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid employee or review data." },
         { status: 400 }
       );
     }
 
-    // Keep only reviews belonging to the requested employee.
-    const verifiedReviews = reviews.filter(
+    // Ensure every review belongs to the selected employee.
+    const selectedReviews = reviews.filter(
       (review) =>
         String(review.employee_code).trim() ===
         String(employeeCode).trim()
     );
 
-    if (verifiedReviews.length === 0) {
-      return Response.json(
+    if (selectedReviews.length === 0) {
+      return NextResponse.json(
         {
-          error: "No matching reviews found for the selected employee.",
+          success: false,
+          error: `No reviews found for ${employeeName} (${employeeCode}).`,
         },
-        { status: 400 }
+        { status: 404 }
       );
     }
 
-    // Sort newest first and analyse up to three reviews.
-    const latestReviews = [...verifiedReviews]
-      .sort((a, b) => {
-        const dateDifference =
-          new Date(b.review_month) - new Date(a.review_month);
+    const latestReviews = [...selectedReviews]
+      .sort(
+        (a, b) =>
+          new Date(b.review_month) - new Date(a.review_month)
+      )
+      .slice(0, 3);
 
-        if (dateDifference !== 0) {
-          return dateDifference;
-        }
-
-        return (
-          new Date(b.created_at || 0) -
-          new Date(a.created_at || 0)
-        );
-      })
-      .slice(0, 3)
-      .map((review) => ({
-        employeeCode: String(review.employee_code),
-        reviewMonth: review.review_month,
-        outputQuality: Number(review.output_quality),
-        attendance: Number(review.attendance),
-        teamwork: Number(review.teamwork),
-        managerFeedback:
-          review.comment || "No manager feedback provided.",
-      }));
-
-    // Validate ratings before sending data to Gemini.
     for (const review of latestReviews) {
       const ratings = [
-        review.outputQuality,
-        review.attendance,
-        review.teamwork,
+        Number(review.output_quality),
+        Number(review.attendance),
+        Number(review.teamwork),
       ];
 
       if (
@@ -87,8 +67,8 @@ export async function POST(request) {
             rating > 5
         )
       ) {
-        return Response.json(
-          { error: "Invalid performance ratings found." },
+        return NextResponse.json(
+          { success: false, error: "Invalid performance ratings." },
           { status: 400 }
         );
       }
@@ -99,66 +79,67 @@ export async function POST(request) {
     const prompt = `
 You are a professional HR performance analyst.
 
-Prepare a performance analysis using ONLY the supplied
-employee review records.
+Analyse the following employee's performance reviews.
 
-EMPLOYEE ID: ${employeeCode}
 EMPLOYEE NAME: ${employeeName}
+EMPLOYEE CODE: ${employeeCode}
 
-IMPORTANT IDENTITY RULES:
-- Analyse only employee ID ${employeeCode}.
-- The employee name is exactly ${employeeName}.
-- Never substitute another employee's name or ID.
-- Do not invent ratings, feedback, achievements or facts.
-- Do not combine information from different employees.
+REVIEWS:
+${JSON.stringify(
+  latestReviews.map((review) => ({
+    month: review.review_month,
+    outputQuality: Number(review.output_quality),
+    attendance: Number(review.attendance),
+    teamwork: Number(review.teamwork),
+    managerFeedback: review.comment || "No feedback provided",
+  })),
+  null,
+  2
+)}
 
-NUMBER OF REVIEWS ANALYSED: ${latestReviews.length}
+Create a professional HR Performance Analysis Report.
 
-REVIEW DATA:
-${JSON.stringify(latestReviews, null, 2)}
-
-Write a clear, professional HR report with these sections:
+Include these sections:
 
 1. Overall Performance
-2. Output Quality
-3. Attendance
-4. Teamwork
-5. Improvement Areas
-6. Three Improvement Suggestions
-7. Manager Feedback
+2. Output Quality Analysis
+3. Attendance Analysis
+4. Teamwork Analysis
+5. Strengths
+6. Areas for Improvement
+7. Three Practical Improvement Suggestions
+8. Manager Feedback Summary
 
-ANALYSIS REQUIREMENTS:
-- Ratings range from 1 to 5.
-- Explain the ratings using the supplied review data.
-- Compare performance across reviews when multiple reviews exist.
-- Mention positive patterns and areas needing improvement.
-- Give exactly three practical improvement suggestions.
-- If only one review exists, clearly state that the analysis is based on one review.
-- Do not claim a trend when there is insufficient historical data.
-- Keep the report concise, professional and easy to understand.
-- Do not mention any other employee.
+Rules:
+- Analyse only the supplied employee's reviews.
+- Do not mention another employee.
+- Ratings are out of 5.
+- Do not invent achievements or information.
+- Mention the number of reviews analysed.
+- If only one review exists, do not claim a performance trend.
+- Keep the report clear and professional.
 `;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
       contents: prompt,
       config: {
-        maxOutputTokens: 700,
+        maxOutputTokens: 900,
       },
     });
 
     const analysis = response.text;
 
     if (!analysis || !analysis.trim()) {
-      return Response.json(
-        { error: "Gemini returned an empty report." },
-        { status: 502 }
-      );
+      throw new Error("Gemini returned an empty report.");
     }
 
-    // Add employee identity from verified application data,
-    // rather than relying on Gemini to generate it correctly.
-    const finalReport = `
+    return NextResponse.json({
+      success: true,
+      employeeName,
+      employeeCode,
+      reviewsAnalyzed: latestReviews.length,
+      analysis: `
 HR PERFORMANCE ANALYSIS REPORT
 
 Employee Name: ${employeeName}
@@ -166,24 +147,16 @@ Employee ID: ${employeeCode}
 Reviews Analysed: ${latestReviews.length}
 
 ${analysis.trim()}
-`;
-
-    return Response.json({
-      success: true,
-      employeeName,
-      employeeCode,
-      reviewsAnalyzed: latestReviews.length,
-      analysis: finalReport,
+      `,
     });
 
   } catch (error) {
     console.error("AI Performance Error:", error);
 
-    return Response.json(
+    return NextResponse.json(
       {
-        error:
-          error.message ||
-          "Unable to generate AI performance analysis.",
+        success: false,
+        error: error.message || "Unable to generate AI report.",
       },
       { status: 500 }
     );

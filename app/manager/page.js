@@ -4,7 +4,7 @@ async function generateAIAnalysis() {
   setAiAnalysis("");
 
   if (!aiEmployeeCode) {
-    setAiError("Please select an employee for AI analysis.");
+    setAiError("Please select an employee.");
     return;
   }
 
@@ -15,44 +15,33 @@ async function generateAIAnalysis() {
   );
 
   if (!selectedEmployee) {
-    setAiError("Selected employee was not found.");
+    setAiError("Employee not found. Please select again.");
     return;
   }
 
   setAiLoading(true);
 
   try {
-    // Fetch reviews directly from Supabase for this employee only.
-    const { data: employeeReviews, error: reviewError } =
-      await supabase
-        .from("reviews")
-        .select("*")
-        .eq("employee_code", selectedEmployee.employee_code)
-        .order("review_month", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(3);
+    // Fetch reviews for the selected employee only.
+    const { data: employeeReviews, error } = await supabase
+      .from("reviews")
+      .select("*")
+      .eq("employee_code", selectedEmployee.employee_code)
+      .order("review_month", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(3);
 
-    if (reviewError) {
-      throw new Error(reviewError.message);
+    if (error) {
+      throw new Error(error.message);
     }
 
     if (!employeeReviews || employeeReviews.length === 0) {
       throw new Error(
-        `No performance reviews found for ${selectedEmployee.full_name}.`
+        `No reviews found for ${selectedEmployee.full_name} (${selectedEmployee.employee_code}). Please submit a review first.`
       );
     }
 
-    // Verify that every review belongs to the selected employee.
-    const verifiedReviews = employeeReviews.filter(
-      (review) =>
-        String(review.employee_code).trim() ===
-        String(selectedEmployee.employee_code).trim()
-    );
-
-    if (verifiedReviews.length === 0) {
-      throw new Error("No matching employee reviews were found.");
-    }
-
+    // Send selected employee's reviews to the AI API.
     const response = await fetch("/api/ai-performance", {
       method: "POST",
       headers: {
@@ -61,7 +50,7 @@ async function generateAIAnalysis() {
       body: JSON.stringify({
         employeeName: selectedEmployee.full_name,
         employeeCode: selectedEmployee.employee_code,
-        reviews: verifiedReviews,
+        reviews: employeeReviews,
       }),
     });
 
@@ -73,22 +62,10 @@ async function generateAIAnalysis() {
       );
     }
 
-    // Verify the returned employee identity.
-    if (
-      String(result.employeeCode).trim() !==
-      String(selectedEmployee.employee_code).trim()
-    ) {
-      throw new Error(
-        "Employee identity mismatch. Please generate the report again."
-      );
-    }
-
     setAiAnalysis(result.analysis);
   } catch (error) {
-    console.error("AI Performance Analysis Error:", error);
-    setAiError(
-      error.message || "Unable to generate AI performance report."
-    );
+    console.error("AI Report Error:", error);
+    setAiError(error.message || "AI report generation failed.");
   } finally {
     setAiLoading(false);
   }
