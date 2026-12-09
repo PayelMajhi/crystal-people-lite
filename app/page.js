@@ -1,8 +1,8 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 export default function LoginPage() {
@@ -12,316 +12,358 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [employeeCode, setEmployeeCode] = useState("");
+
   const [employees, setEmployees] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
-  const [employeeLoadError, setEmployeeLoadError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
   const [error, setError] = useState("");
-  const [reloadCount, setReloadCount] = useState(0);
 
+  // Load employees from Supabase.
   useEffect(() => {
-    let active = true;
+    async function fetchEmployees() {
+      try {
+        const { data, error } = await supabase
+          .from("employees")
+          .select("employee_code, full_name")
+          .order("full_name", { ascending: true });
 
-    async function loadEmployees() {
-      setLoadingEmployees(true);
-      setEmployeeLoadError("");
+        if (error) throw error;
 
-      const { data, error: fetchError } = await supabase
-        .from("employees")
-        .select("employee_code, full_name")
-        .order("full_name", { ascending: true });
-
-      if (!active) return;
-
-      if (fetchError) {
-        console.error("Employee loading error:", fetchError);
-        setEmployees([]);
-        setEmployeeLoadError(fetchError.message);
-      } else {
         setEmployees(data || []);
+      } catch (err) {
+        console.error("Employee loading error:", err);
+        setError(
+          "Unable to load employees. Please check your Supabase connection."
+        );
+      } finally {
+        setLoadingEmployees(false);
       }
-
-      setLoadingEmployees(false);
     }
 
-    loadEmployees();
+    fetchEmployees();
+  }, []);
 
-    return () => {
-      active = false;
-    };
-  }, [reloadCount]);
-
-  async function handleLogin(event) {
+  // Handle login.
+  function handleLogin(event) {
     event.preventDefault();
     setError("");
 
-    if (!email.trim() || !password.trim()) {
+    const enteredEmail = email.trim().toLowerCase();
+    const enteredPassword = password.trim();
+
+    if (!enteredEmail || !enteredPassword) {
       setError("Please enter your email and password.");
       return;
     }
 
-    setLoading(true);
+    setLoggingIn(true);
 
+    // Manager login.
     if (role === "manager") {
       if (
-        email.trim().toLowerCase() === "manager@crystalgroup.com" &&
-        password === "manager123"
+        enteredEmail === "manager@crystalgroup.com" &&
+        enteredPassword === "manager123"
       ) {
         localStorage.setItem("role", "manager");
-        localStorage.setItem("userName", "Crystal Manager");
+        localStorage.setItem("userRole", "manager");
+        localStorage.setItem("userName", "Manager");
+
         router.push("/manager");
         return;
       }
 
       setError("Invalid manager email or password.");
-      setLoading(false);
+      setLoggingIn(false);
       return;
     }
 
+    // Employee login.
     if (
-      email.trim().toLowerCase() !== "employee@crystalgroup.com" ||
-      password !== "employee123"
+      enteredEmail !== "employee@crystalgroup.com" ||
+      enteredPassword !== "employee123"
     ) {
       setError("Invalid employee email or password.");
-      setLoading(false);
-      return;
-    }
-
-    if (loadingEmployees) {
-      setError("Please wait while the employee list loads.");
-      setLoading(false);
-      return;
-    }
-
-    if (employeeLoadError) {
-      setError("Employee list could not load. Please retry.");
-      setLoading(false);
+      setLoggingIn(false);
       return;
     }
 
     if (!employeeCode) {
       setError("Please select your employee name.");
-      setLoading(false);
+      setLoggingIn(false);
       return;
     }
 
     const selectedEmployee = employees.find(
-      (employee) => employee.employee_code === employeeCode
+      (employee) =>
+        String(employee.employee_code) === String(employeeCode)
     );
 
     if (!selectedEmployee) {
-      setError("Please select a valid employee.");
-      setLoading(false);
+      setError("Employee not found. Please select again.");
+      setLoggingIn(false);
       return;
     }
 
-    localStorage.setItem("role", "employee");
-    localStorage.setItem("employeeCode", selectedEmployee.employee_code);
-    localStorage.setItem("userName", selectedEmployee.full_name);
+    // Save employee details.
+    localStorage.setItem(
+      "employeeCode",
+      String(selectedEmployee.employee_code)
+    );
 
+    localStorage.setItem(
+      "userName",
+      selectedEmployee.full_name
+    );
+
+    localStorage.setItem("role", "employee");
+    localStorage.setItem("userRole", "employee");
+
+    // Open employee dashboard.
     router.push("/employee");
   }
 
-  function changeRole(nextRole) {
-    setRole(nextRole);
-    setEmail("");
-    setPassword("");
-    setEmployeeCode("");
-    setError("");
-  }
-
   return (
-    <main className="login-page">
-      <section className="login-visual">
-        <div className="login-brand">
-          <div className="login-brand-mark">C</div>
-          <strong>CRYSTAL PEOPLE</strong>
+    <main style={styles.page}>
+      <div style={styles.loginCard}>
+        <div style={styles.logo}>
+          <h1>CRYSTAL PEOPLE</h1>
+          <p>Employee Performance Management</p>
         </div>
 
-        <div className="login-visual-content">
-          <span className="eyebrow">PEOPLE PERFORMANCE PLATFORM</span>
+        <h2 style={styles.title}>Welcome Back</h2>
 
-          <h1>
-            People.
-            <br />
-            Performance.
-            <br />
-            Progress.
-          </h1>
+        <p style={styles.subtitle}>
+          Sign in to access your dashboard.
+        </p>
 
-          <p>
-            A smarter workplace experience that brings employee
-            performance, meaningful feedback and continuous growth
-            together in one place.
-          </p>
+        <div style={styles.roleContainer}>
+          <button
+            type="button"
+            style={
+              role === "employee"
+                ? styles.activeRole
+                : styles.roleButton
+            }
+            onClick={() => {
+              setRole("employee");
+              setEmail("");
+              setPassword("");
+              setError("");
+            }}
+          >
+            Employee
+          </button>
 
-          <div className="login-feature-list">
-            <div className="login-feature">
-              <span>✓</span>
-              Monthly performance tracking
-            </div>
-
-            <div className="login-feature">
-              <span>✓</span>
-              Transparent employee feedback
-            </div>
-
-            <div className="login-feature">
-              <span>✓</span>
-              AI-powered performance insights
-            </div>
-          </div>
+          <button
+            type="button"
+            style={
+              role === "manager"
+                ? styles.activeRole
+                : styles.roleButton
+            }
+            onClick={() => {
+              setRole("manager");
+              setEmail("");
+              setPassword("");
+              setError("");
+            }}
+          >
+            Manager
+          </button>
         </div>
 
-        <div className="login-visual-footer">
-          Crystal People Lite · Employee Performance Management
-        </div>
-      </section>
+        <form onSubmit={handleLogin}>
+          <label style={styles.label}>Email Address</label>
 
-      <section className="login-form-area">
-        <div className="login-card">
-          <h2>Welcome back</h2>
+          <input
+            type="email"
+            style={styles.input}
+            placeholder="Enter your email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
 
-          <p className="login-card-subtitle">
-            Sign in to access your performance workspace.
-          </p>
+          {role === "employee" && (
+            <>
+              <label style={styles.label}>Select Your Name</label>
 
-          <div className="login-tabs">
-            <button
-              type="button"
-              className={`login-tab ${role === "employee" ? "active" : ""}`}
-              onClick={() => changeRole("employee")}
-            >
-              Employee
-            </button>
+              <select
+                style={styles.input}
+                value={employeeCode}
+                onChange={(event) =>
+                  setEmployeeCode(event.target.value)
+                }
+                required
+                disabled={loadingEmployees}
+              >
+                <option value="">
+                  {loadingEmployees
+                    ? "Loading employees..."
+                    : "Select your name"}
+                </option>
 
-            <button
-              type="button"
-              className={`login-tab ${role === "manager" ? "active" : ""}`}
-              onClick={() => changeRole("manager")}
-            >
-              Manager
-            </button>
-          </div>
-
-          <form onSubmit={handleLogin}>
-            {role === "employee" && (
-              <>
-                <label className="field-label">Employee Name</label>
-
-                <select
-                  className="form-control"
-                  value={employeeCode}
-                  onChange={(event) => {
-                    setEmployeeCode(event.target.value);
-                    setError("");
-                  }}
-                  disabled={loadingEmployees || employees.length === 0}
-                  required
-                >
-                  <option value="">
-                    {loadingEmployees
-                      ? "Loading employees..."
-                      : employees.length === 0
-                      ? "No employees available"
-                      : "Select your name"}
+                {employees.map((employee) => (
+                  <option
+                    key={employee.employee_code}
+                    value={employee.employee_code}
+                  >
+                    {employee.full_name} ({employee.employee_code})
                   </option>
+                ))}
+              </select>
 
-                  {employees.map((employee) => (
-                    <option
-                      key={employee.employee_code}
-                      value={employee.employee_code}
-                    >
-                      {employee.full_name} ({employee.employee_code})
-                    </option>
-                  ))}
-                </select>
+              {!loadingEmployees && employees.length === 0 && (
+                <p style={styles.error}>
+                  No employees found in Supabase.
+                </p>
+              )}
+            </>
+          )}
 
-                {loadingEmployees && (
-                  <p>Loading employee list from Supabase...</p>
-                )}
+          <label style={styles.label}>Password</label>
 
-                {!loadingEmployees && !employeeLoadError && (
-                  <p>
-                    {employees.length} employees available
-                  </p>
-                )}
+          <input
+            type="password"
+            style={styles.input}
+            placeholder="Enter your password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
 
-                {employeeLoadError && (
-                  <div className="login-error">
-                    Unable to load employees: {employeeLoadError}
-                    <button
-                      type="button"
-                      onClick={() => setReloadCount((count) => count + 1)}
-                    >
-                      Retry loading employees
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
+          {error && <p style={styles.error}>{error}</p>}
 
-            <label className="field-label">Email Address</label>
+          <button
+            type="submit"
+            style={styles.loginButton}
+            disabled={
+              loggingIn ||
+              (role === "employee" &&
+                (loadingEmployees || employees.length === 0))
+            }
+          >
+            {loggingIn ? "Signing In..." : "Login"}
+          </button>
+        </form>
 
-            <input
-              className="form-control"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder={
-                role === "employee"
-                  ? "employee@crystalgroup.com"
-                  : "manager@crystalgroup.com"
-              }
-              required
-            />
-
-            <label className="field-label">Password</label>
-
-            <input
-              className="form-control"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
-              required
-            />
-
-            {error && <div className="login-error">{error}</div>}
-
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={
-                loading ||
-                (role === "employee" && loadingEmployees)
-              }
-            >
-              {loading ? "Signing in..." : "Sign In to Workspace →"}
-            </button>
-          </form>
-
-          <div className="demo-credentials">
-            <strong>Demo Access Credentials</strong>
-
-            {role === "employee" ? (
-              <>
-                <div>Email: employee@crystalgroup.com</div>
-                <div>Password: employee123</div>
-              </>
-            ) : (
-              <>
-                <div>Email: manager@crystalgroup.com</div>
-                <div>Password: manager123</div>
-              </>
-            )}
-          </div>
-
-          <div className="login-footer">
-            © 2026 Crystal People Lite. All rights reserved.
-          </div>
-        </div>
-      </section>
+        <p style={styles.footer}>
+          Crystal Group | People Management Portal
+        </p>
+      </div>
     </main>
   );
 }
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    background: "#f1f5fb",
+    padding: "20px",
+    fontFamily: "Arial, sans-serif",
+  },
+
+  loginCard: {
+    width: "100%",
+    maxWidth: "430px",
+    background: "#ffffff",
+    padding: "35px",
+    borderRadius: "14px",
+    boxShadow: "0 8px 30px rgba(0,0,0,0.08)",
+    boxSizing: "border-box",
+  },
+
+  logo: {
+    textAlign: "center",
+    marginBottom: "30px",
+  },
+
+  title: {
+    fontSize: "25px",
+    color: "#173b83",
+    marginBottom: "8px",
+  },
+
+  subtitle: {
+    color: "#667085",
+    fontSize: "14px",
+    marginBottom: "25px",
+  },
+
+  roleContainer: {
+    display: "flex",
+    gap: "10px",
+    marginBottom: "25px",
+  },
+
+  roleButton: {
+    flex: 1,
+    padding: "12px",
+    border: "1px solid #d0d5dd",
+    background: "#ffffff",
+    borderRadius: "7px",
+    cursor: "pointer",
+  },
+
+  activeRole: {
+    flex: 1,
+    padding: "12px",
+    border: "1px solid #2457d6",
+    background: "#2457d6",
+    color: "#ffffff",
+    borderRadius: "7px",
+    cursor: "pointer",
+    fontWeight: "bold",
+  },
+
+  label: {
+    display: "block",
+    fontSize: "14px",
+    fontWeight: "600",
+    marginBottom: "8px",
+    marginTop: "17px",
+    color: "#344054",
+  },
+
+  input: {
+    width: "100%",
+    padding: "13px",
+    border: "1px solid #d0d5dd",
+    borderRadius: "7px",
+    fontSize: "14px",
+    boxSizing: "border-box",
+    background: "#ffffff",
+  },
+
+  loginButton: {
+    width: "100%",
+    padding: "14px",
+    marginTop: "25px",
+    background: "#2457d6",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "7px",
+    fontSize: "15px",
+    fontWeight: "bold",
+    cursor: "pointer",
+  },
+
+  error: {
+    color: "#b42318",
+    background: "#feecec",
+    padding: "10px",
+    borderRadius: "6px",
+    fontSize: "13px",
+    overflowWrap: "anywhere",
+  },
+
+  footer: {
+    textAlign: "center",
+    color: "#98a2b3",
+    fontSize: "12px",
+    marginTop: "25px",
+  },
+};
