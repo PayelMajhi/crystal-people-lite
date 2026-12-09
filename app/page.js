@@ -12,13 +12,11 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [employeeCode, setEmployeeCode] = useState("");
-
   const [employees, setEmployees] = useState([]);
   const [loadingEmployees, setLoadingEmployees] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
   const [error, setError] = useState("");
 
-  // Load employees from Supabase.
   useEffect(() => {
     async function fetchEmployees() {
       try {
@@ -28,13 +26,10 @@ export default function LoginPage() {
           .order("full_name", { ascending: true });
 
         if (error) throw error;
-
         setEmployees(data || []);
       } catch (err) {
-        console.error("Employee loading error:", err);
-        setError(
-          "Unable to load employees. Please check your Supabase connection."
-        );
+        console.error(err);
+        setError("Unable to load employees. Check Supabase connection.");
       } finally {
         setLoadingEmployees(false);
       }
@@ -43,7 +38,6 @@ export default function LoginPage() {
     fetchEmployees();
   }, []);
 
-  // Handle login.
   function handleLogin(event) {
     event.preventDefault();
     setError("");
@@ -51,14 +45,8 @@ export default function LoginPage() {
     const enteredEmail = email.trim().toLowerCase();
     const enteredPassword = password.trim();
 
-    if (!enteredEmail || !enteredPassword) {
-      setError("Please enter your email and password.");
-      return;
-    }
-
     setLoggingIn(true);
 
-    // Manager login.
     if (role === "manager") {
       if (
         enteredEmail === "manager@crystalgroup.com" &&
@@ -67,7 +55,6 @@ export default function LoginPage() {
         localStorage.setItem("role", "manager");
         localStorage.setItem("userRole", "manager");
         localStorage.setItem("userName", "Manager");
-
         router.push("/manager");
         return;
       }
@@ -77,7 +64,6 @@ export default function LoginPage() {
       return;
     }
 
-    // Employee login.
     if (
       enteredEmail !== "employee@crystalgroup.com" ||
       enteredPassword !== "employee123"
@@ -104,152 +90,163 @@ export default function LoginPage() {
       return;
     }
 
-    // Save employee details.
     localStorage.setItem(
       "employeeCode",
       String(selectedEmployee.employee_code)
     );
-
-    localStorage.setItem(
-      "userName",
-      selectedEmployee.full_name
-    );
-
+    localStorage.setItem("userName", selectedEmployee.full_name);
     localStorage.setItem("role", "employee");
     localStorage.setItem("userRole", "employee");
 
-    // Open employee dashboard.
     router.push("/employee");
+  }
+
+  function selectRole(selectedRole) {
+    setRole(selectedRole);
+    setEmail("");
+    setPassword("");
+    setError("");
   }
 
   return (
     <main style={styles.page}>
-      <div style={styles.loginCard}>
-        <div style={styles.logo}>
-          <h1>CRYSTAL PEOPLE</h1>
-          <p>Employee Performance Management</p>
-        </div>
+      <div style={styles.container}>
 
-        <h2 style={styles.title}>Welcome Back</h2>
+        <section style={styles.loginCard}>
+          <div style={styles.logoIcon}>CP</div>
 
-        <p style={styles.subtitle}>
-          Sign in to access your dashboard.
-        </p>
+          <h1 style={styles.brand}>CRYSTAL PEOPLE</h1>
+          <p style={styles.brandSubtitle}>
+            Employee Performance Management System
+          </p>
 
-        <div style={styles.roleContainer}>
-          <button
-            type="button"
-            style={
-              role === "employee"
-                ? styles.activeRole
-                : styles.roleButton
-            }
-            onClick={() => {
-              setRole("employee");
-              setEmail("");
-              setPassword("");
-              setError("");
-            }}
-          >
-            Employee
-          </button>
+          <div style={styles.heading}>
+            <h2>Welcome Back</h2>
+            <p>Sign in to continue to your dashboard.</p>
+          </div>
 
-          <button
-            type="button"
-            style={
-              role === "manager"
-                ? styles.activeRole
-                : styles.roleButton
-            }
-            onClick={() => {
-              setRole("manager");
-              setEmail("");
-              setPassword("");
-              setError("");
-            }}
-          >
-            Manager
-          </button>
-        </div>
+          <div style={styles.roleContainer}>
+            <button
+              type="button"
+              style={role === "employee" ? styles.activeRole : styles.roleButton}
+              onClick={() => selectRole("employee")}
+            >
+              Employee
+            </button>
 
-        <form onSubmit={handleLogin}>
-          <label style={styles.label}>Email Address</label>
+            <button
+              type="button"
+              style={role === "manager" ? styles.activeRole : styles.roleButton}
+              onClick={() => selectRole("manager")}
+            >
+              Manager
+            </button>
+          </div>
 
-          <input
-            type="email"
-            style={styles.input}
-            placeholder="Enter your email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
+          <form onSubmit={handleLogin}>
+            <label style={styles.label}>Email Address</label>
+            <input
+              type="email"
+              style={styles.input}
+              placeholder="Enter your email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
 
-          {role === "employee" && (
-            <>
-              <label style={styles.label}>Select Your Name</label>
-
-              <select
-                style={styles.input}
-                value={employeeCode}
-                onChange={(event) =>
-                  setEmployeeCode(event.target.value)
-                }
-                required
-                disabled={loadingEmployees}
-              >
-                <option value="">
-                  {loadingEmployees
-                    ? "Loading employees..."
-                    : "Select your name"}
-                </option>
-
-                {employees.map((employee) => (
-                  <option
-                    key={employee.employee_code}
-                    value={employee.employee_code}
-                  >
-                    {employee.full_name} ({employee.employee_code})
+            {role === "employee" && (
+              <>
+                <label style={styles.label}>Select Employee</label>
+                <select
+                  style={styles.input}
+                  value={employeeCode}
+                  onChange={(event) => setEmployeeCode(event.target.value)}
+                  disabled={loadingEmployees}
+                  required
+                >
+                  <option value="">
+                    {loadingEmployees ? "Loading employees..." : "Choose your name"}
                   </option>
-                ))}
-              </select>
 
-              {!loadingEmployees && employees.length === 0 && (
-                <p style={styles.error}>
-                  No employees found in Supabase.
-                </p>
-              )}
-            </>
-          )}
+                  {employees.map((employee) => (
+                    <option
+                      key={employee.employee_code}
+                      value={employee.employee_code}
+                    >
+                      {employee.full_name} ({employee.employee_code})
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
 
-          <label style={styles.label}>Password</label>
+            <label style={styles.label}>Password</label>
+            <input
+              type="password"
+              style={styles.input}
+              placeholder="Enter your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
 
-          <input
-            type="password"
-            style={styles.input}
-            placeholder="Enter your password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
+            {error && <p style={styles.error}>{error}</p>}
 
-          {error && <p style={styles.error}>{error}</p>}
+            <button
+              type="submit"
+              style={styles.loginButton}
+              disabled={
+                loggingIn ||
+                (role === "employee" &&
+                  (loadingEmployees || employees.length === 0))
+              }
+            >
+              {loggingIn ? "Signing In..." : "Sign In"}
+            </button>
+          </form>
 
-          <button
-            type="submit"
-            style={styles.loginButton}
-            disabled={
-              loggingIn ||
-              (role === "employee" &&
-                (loadingEmployees || employees.length === 0))
-            }
-          >
-            {loggingIn ? "Signing In..." : "Login"}
-          </button>
-        </form>
+          <p style={styles.footer}>
+            © 2026 Crystal Group. All rights reserved.
+          </p>
+        </section>
 
-        <p style={styles.footer}>
-          Crystal Group | People Management Portal
-        </p>
+        <aside style={styles.demoCard}>
+          <div style={styles.demoTag}>ASSESSMENT DEMO ACCESS</div>
+
+          <h2 style={styles.demoHeading}>Demo Credentials</h2>
+          <p style={styles.demoDescription}>
+            Use the following credentials to explore the application.
+          </p>
+
+          <div style={styles.credentialBox}>
+            <div style={styles.credentialTitle}>MANAGER ACCESS</div>
+            <p style={styles.credentialLabel}>Email</p>
+            <p style={styles.credentialValue}>manager@crystalgroup.com</p>
+            <p style={styles.credentialLabel}>Password</p>
+            <p style={styles.credentialValue}>manager123</p>
+          </div>
+
+          <div style={styles.credentialBox}>
+            <div style={styles.credentialTitle}>EMPLOYEE ACCESS</div>
+            <p style={styles.credentialLabel}>Email</p>
+            <p style={styles.credentialValue}>employee@crystalgroup.com</p>
+            <p style={styles.credentialLabel}>Password</p>
+            <p style={styles.credentialValue}>employee123</p>
+            <p style={styles.demoHint}>
+              Select an employee name from the login dropdown.
+            </p>
+          </div>
+
+          <div style={styles.demoNote}>
+            <strong>Explore the portal</strong>
+            <p>
+              Managers can submit monthly performance reviews and generate
+              AI-powered insights. Employees can view their performance
+              history and manager feedback.
+            </p>
+          </div>
+        </aside>
+
       </div>
     </main>
   );
@@ -259,93 +256,123 @@ const styles = {
   page: {
     minHeight: "100vh",
     display: "flex",
-    justifyContent: "center",
     alignItems: "center",
-    background: "#f1f5fb",
-    padding: "20px",
+    justifyContent: "center",
+    padding: "35px 20px",
+    background: "linear-gradient(135deg, #eef3ff, #f8faff)",
     fontFamily: "Arial, sans-serif",
-  },
-
-  loginCard: {
-    width: "100%",
-    maxWidth: "430px",
-    background: "#ffffff",
-    padding: "35px",
-    borderRadius: "14px",
-    boxShadow: "0 8px 30px rgba(0,0,0,0.08)",
     boxSizing: "border-box",
   },
 
-  logo: {
-    textAlign: "center",
-    marginBottom: "30px",
+  container: {
+    width: "100%",
+    maxWidth: "1000px",
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 0.9fr)",
+    gap: "25px",
+    alignItems: "stretch",
   },
 
-  title: {
-    fontSize: "25px",
+  loginCard: {
+    background: "#ffffff",
+    borderRadius: "16px",
+    padding: "35px",
+    boxShadow: "0 12px 40px rgba(20, 45, 90, 0.08)",
+    boxSizing: "border-box",
+  },
+
+  logoIcon: {
+    width: "48px",
+    height: "48px",
+    borderRadius: "12px",
+    background: "#2457d6",
+    color: "#ffffff",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "20px",
+    fontWeight: "bold",
+    marginBottom: "14px",
+  },
+
+  brand: {
     color: "#173b83",
-    marginBottom: "8px",
+    fontSize: "23px",
+    letterSpacing: "1.5px",
+    margin: "0 0 6px",
   },
 
-  subtitle: {
+  brandSubtitle: {
     color: "#667085",
-    fontSize: "14px",
-    marginBottom: "25px",
+    fontSize: "13px",
+    margin: 0,
+  },
+
+  heading: {
+    marginTop: "38px",
+    marginBottom: "23px",
+  },
+
+  headingTitle: {
+    color: "#173b83",
   },
 
   roleContainer: {
     display: "flex",
     gap: "10px",
-    marginBottom: "25px",
+    marginBottom: "23px",
   },
 
   roleButton: {
     flex: 1,
     padding: "12px",
-    border: "1px solid #d0d5dd",
     background: "#ffffff",
-    borderRadius: "7px",
+    border: "1px solid #d0d5dd",
+    borderRadius: "8px",
+    color: "#344054",
     cursor: "pointer",
+    fontWeight: "600",
   },
 
   activeRole: {
     flex: 1,
     padding: "12px",
-    border: "1px solid #2457d6",
     background: "#2457d6",
+    border: "1px solid #2457d6",
+    borderRadius: "8px",
     color: "#ffffff",
-    borderRadius: "7px",
     cursor: "pointer",
-    fontWeight: "bold",
+    fontWeight: "600",
   },
 
   label: {
     display: "block",
-    fontSize: "14px",
+    color: "#344054",
+    fontSize: "13px",
     fontWeight: "600",
     marginBottom: "8px",
     marginTop: "17px",
-    color: "#344054",
   },
 
   input: {
     width: "100%",
     padding: "13px",
     border: "1px solid #d0d5dd",
-    borderRadius: "7px",
+    borderRadius: "8px",
     fontSize: "14px",
     boxSizing: "border-box",
     background: "#ffffff",
+    color: "#344054",
   },
 
   loginButton: {
     width: "100%",
-    padding: "14px",
     marginTop: "25px",
+    padding: "14px",
+    border: "none",
+    borderRadius: "8px",
     background: "#2457d6",
     color: "#ffffff",
-    border: "none",
-    borderRadius: "7px",
     fontSize: "15px",
     fontWeight: "bold",
     cursor: "pointer",
@@ -355,15 +382,93 @@ const styles = {
     color: "#b42318",
     background: "#feecec",
     padding: "10px",
-    borderRadius: "6px",
+    borderRadius: "7px",
     fontSize: "13px",
-    overflowWrap: "anywhere",
   },
 
   footer: {
     textAlign: "center",
     color: "#98a2b3",
-    fontSize: "12px",
+    fontSize: "11px",
+    marginTop: "28px",
+  },
+
+  demoCard: {
+    background: "#173b83",
+    color: "#ffffff",
+    borderRadius: "16px",
+    padding: "35px",
+    boxShadow: "0 12px 40px rgba(20, 45, 90, 0.12)",
+    boxSizing: "border-box",
+  },
+
+  demoTag: {
+    display: "inline-block",
+    padding: "7px 11px",
+    borderRadius: "20px",
+    background: "rgba(255,255,255,0.14)",
+    color: "#dce8ff",
+    fontSize: "10px",
+    fontWeight: "bold",
+    letterSpacing: "1px",
+  },
+
+  demoHeading: {
+    fontSize: "26px",
     marginTop: "25px",
+    marginBottom: "10px",
+  },
+
+  demoDescription: {
+    color: "#d5e1ff",
+    fontSize: "13px",
+    lineHeight: 1.7,
+    marginBottom: "25px",
+  },
+
+  credentialBox: {
+    background: "rgba(255,255,255,0.10)",
+    border: "1px solid rgba(255,255,255,0.16)",
+    borderRadius: "11px",
+    padding: "18px",
+    marginBottom: "17px",
+    overflowWrap: "anywhere",
+  },
+
+  credentialTitle: {
+    color: "#bcd1ff",
+    fontSize: "11px",
+    fontWeight: "bold",
+    letterSpacing: "1px",
+    marginBottom: "14px",
+  },
+
+  credentialLabel: {
+    color: "#c7d7f7",
+    fontSize: "11px",
+    margin: "10px 0 4px",
+  },
+
+  credentialValue: {
+    color: "#ffffff",
+    fontSize: "14px",
+    fontWeight: "600",
+    margin: 0,
+  },
+
+  demoHint: {
+    color: "#d5e1ff",
+    fontSize: "11px",
+    lineHeight: 1.6,
+    marginBottom: 0,
+  },
+
+  demoNote: {
+    marginTop: "24px",
+    paddingTop: "20px",
+    borderTop: "1px solid rgba(255,255,255,0.2)",
+    fontSize: "13px",
+    lineHeight: 1.7,
+    color: "#e0eaff",
   },
 };
