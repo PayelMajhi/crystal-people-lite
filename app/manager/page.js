@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 
 export default function ManagerPage() {
@@ -25,6 +26,7 @@ export default function ManagerPage() {
   const [aiAnalysis, setAiAnalysis] = useState("");
   const [aiError, setAiError] = useState("");
 
+  // Load employees and reviews.
   async function loadData() {
     setLoading(true);
     setError("");
@@ -59,7 +61,7 @@ export default function ManagerPage() {
         setAiEmployeeCode((current) => current || firstCode);
       }
     } catch (err) {
-      console.error("Dashboard loading error:", err);
+      console.error("Loading error:", err);
       setError(err.message || "Unable to load dashboard data.");
     } finally {
       setLoading(false);
@@ -67,9 +69,14 @@ export default function ManagerPage() {
   }
 
   useEffect(() => {
-  fetchEmployees();
+  async function fetchData() {
+    await loadData();
+  }
+
+  fetchData();
 }, []);
 
+  // Submit employee review.
   async function handleSubmitReview(event) {
     event.preventDefault();
 
@@ -88,8 +95,7 @@ export default function ManagerPage() {
 
     const selectedEmployee = employees.find(
       (employee) =>
-        String(employee.employee_code) ===
-        String(reviewEmployeeCode)
+        String(employee.employee_code) === String(reviewEmployeeCode)
     );
 
     if (!selectedEmployee) {
@@ -116,7 +122,7 @@ export default function ManagerPage() {
       if (insertError) throw insertError;
 
       setMessage(
-        `Review successfully saved for ${selectedEmployee.full_name} (${selectedEmployee.employee_code}).`
+        `Review successfully saved for ${selectedEmployee.full_name}.`
       );
 
       setComment("");
@@ -137,6 +143,7 @@ export default function ManagerPage() {
     }
   }
 
+  // Generate Gemini AI performance report.
   async function generateAIAnalysis() {
     setAiError("");
     setAiAnalysis("");
@@ -148,8 +155,7 @@ export default function ManagerPage() {
 
     const selectedEmployee = employees.find(
       (employee) =>
-        String(employee.employee_code) ===
-        String(aiEmployeeCode)
+        String(employee.employee_code) === String(aiEmployeeCode)
     );
 
     if (!selectedEmployee) {
@@ -172,9 +178,7 @@ export default function ManagerPage() {
       if (reviewError) throw reviewError;
 
       if (!employeeReviews || employeeReviews.length === 0) {
-        throw new Error(
-          `No reviews available for ${selectedEmployee.full_name} (${selectedEmployee.employee_code}). Please submit a review first.`
-        );
+        throw new Error("Please submit a review before generating AI analysis.");
       }
 
       const response = await fetch("/api/ai-performance", {
@@ -192,16 +196,18 @@ export default function ManagerPage() {
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.error || "Unable to generate AI report."
-        );
+        throw new Error(result.error || "Unable to generate AI report.");
       }
 
       if (
-        String(result.employeeCode) !==
-        String(selectedEmployee.employee_code)
+        result.employeeCode &&
+        String(result.employeeCode) !== String(selectedEmployee.employee_code)
       ) {
         throw new Error("Employee identity mismatch.");
+      }
+
+      if (!result.analysis) {
+        throw new Error("AI returned an empty report.");
       }
 
       setAiAnalysis(result.analysis);
@@ -237,17 +243,35 @@ export default function ManagerPage() {
             </p>
           </div>
 
-          <button
-            style={styles.refreshButton}
-            onClick={loadData}
-            type="button"
-          >
-            Refresh Data
-          </button>
+          <div style={styles.headerActions}>
+            <button
+              type="button"
+              style={styles.refreshButton}
+              onClick={loadData}
+            >
+              Refresh Data
+            </button>
+
+            <Link href="/" style={styles.logoutButton}>
+              Logout
+            </Link>
+          </div>
         </header>
 
         {error && <p style={styles.error}>{error}</p>}
         {message && <p style={styles.success}>{message}</p>}
+
+        <section style={styles.statsGrid}>
+          <div style={styles.statCard}>
+            <h2>{employees.length}</h2>
+            <p>Total Employees</p>
+          </div>
+
+          <div style={styles.statCard}>
+            <h2>{reviews.length}</h2>
+            <p>Performance Reviews</p>
+          </div>
+        </section>
 
         <section style={styles.card}>
           <h2 style={styles.sectionHeading}>
@@ -255,9 +279,7 @@ export default function ManagerPage() {
           </h2>
 
           <form onSubmit={handleSubmitReview}>
-            <label style={styles.label}>
-              Select Employee
-            </label>
+            <label style={styles.label}>Select Employee</label>
 
             <select
               style={styles.input}
@@ -279,9 +301,7 @@ export default function ManagerPage() {
               ))}
             </select>
 
-            <label style={styles.label}>
-              Output Quality (1–5)
-            </label>
+            <label style={styles.label}>Output Quality (1–5)</label>
 
             <select
               style={styles.input}
@@ -295,16 +315,12 @@ export default function ManagerPage() {
               ))}
             </select>
 
-            <label style={styles.label}>
-              Attendance (1–5)
-            </label>
+            <label style={styles.label}>Attendance (1–5)</label>
 
             <select
               style={styles.input}
               value={attendance}
-              onChange={(event) =>
-                setAttendance(event.target.value)
-              }
+              onChange={(event) => setAttendance(event.target.value)}
             >
               {[1, 2, 3, 4, 5].map((number) => (
                 <option key={number} value={number}>
@@ -313,16 +329,12 @@ export default function ManagerPage() {
               ))}
             </select>
 
-            <label style={styles.label}>
-              Teamwork (1–5)
-            </label>
+            <label style={styles.label}>Teamwork (1–5)</label>
 
             <select
               style={styles.input}
               value={teamwork}
-              onChange={(event) =>
-                setTeamwork(event.target.value)
-              }
+              onChange={(event) => setTeamwork(event.target.value)}
             >
               {[1, 2, 3, 4, 5].map((number) => (
                 <option key={number} value={number}>
@@ -331,9 +343,7 @@ export default function ManagerPage() {
               ))}
             </select>
 
-            <label style={styles.label}>
-              Manager Feedback
-            </label>
+            <label style={styles.label}>Manager Feedback</label>
 
             <textarea
               style={styles.textarea}
@@ -347,7 +357,7 @@ export default function ManagerPage() {
             <button
               type="submit"
               style={styles.primaryButton}
-              disabled={saving}
+              disabled={saving || employees.length === 0}
             >
               {saving ? "Saving Review..." : "Submit Review"}
             </button>
@@ -360,12 +370,10 @@ export default function ManagerPage() {
           </h2>
 
           <p style={styles.subtitle}>
-            Generate an AI report for any employee with saved reviews.
+            Generate an AI report using the employees latest three reviews.
           </p>
 
-          <label style={styles.label}>
-            Choose Employee
-          </label>
+          <label style={styles.label}>Choose Employee</label>
 
           <select
             style={styles.input}
@@ -389,7 +397,7 @@ export default function ManagerPage() {
           </select>
 
           <p style={styles.subtitle}>
-            Saved reviews for this employee: {selectedReviews.length}
+            Saved reviews: {selectedReviews.length}
           </p>
 
           <button
@@ -429,6 +437,7 @@ export default function ManagerPage() {
                     <th style={styles.cell}>Quality</th>
                     <th style={styles.cell}>Attendance</th>
                     <th style={styles.cell}>Teamwork</th>
+                    <th style={styles.cell}>Average</th>
                     <th style={styles.cell}>Feedback</th>
                   </tr>
                 </thead>
@@ -469,8 +478,10 @@ export default function ManagerPage() {
 
                         <td style={styles.cell}>
                           {review.teamwork}/5
-                          <br />
-                          <small>Average: {average}/5</small>
+                        </td>
+
+                        <td style={styles.cell}>
+                          {average}/5
                         </td>
 
                         <td style={styles.cell}>
@@ -497,10 +508,12 @@ const styles = {
     color: "#202938",
     fontFamily: "Arial, sans-serif",
   },
+
   container: {
     maxWidth: "1100px",
     margin: "0 auto",
   },
+
   header: {
     display: "flex",
     justifyContent: "space-between",
@@ -509,32 +522,60 @@ const styles = {
     gap: "15px",
     marginBottom: "25px",
   },
+
+  headerActions: {
+    display: "flex",
+    gap: "10px",
+    alignItems: "center",
+  },
+
   heading: {
     fontSize: "30px",
     margin: "0 0 8px",
+    color: "#173b83",
   },
+
   subtitle: {
     color: "#667085",
     fontSize: "14px",
   },
+
+  statsGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+    gap: "16px",
+    marginBottom: "24px",
+  },
+
+  statCard: {
+    background: "#fff",
+    padding: "20px",
+    borderRadius: "12px",
+    boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
+  },
+
   card: {
-    background: "#ffffff",
+    background: "#fff",
     padding: "24px",
     borderRadius: "12px",
     marginBottom: "24px",
     boxShadow: "0 2px 12px rgba(0,0,0,0.05)",
   },
+
   sectionHeading: {
     fontSize: "21px",
-    marginTop: "0",
+    marginTop: 0,
     marginBottom: "20px",
+    color: "#173b83",
   },
+
   label: {
     display: "block",
     fontWeight: "600",
     marginTop: "16px",
     marginBottom: "7px",
   },
+
   input: {
     width: "100%",
     padding: "12px",
@@ -544,6 +585,7 @@ const styles = {
     fontSize: "15px",
     boxSizing: "border-box",
   },
+
   textarea: {
     width: "100%",
     padding: "12px",
@@ -554,6 +596,7 @@ const styles = {
     boxSizing: "border-box",
     fontFamily: "Arial, sans-serif",
   },
+
   primaryButton: {
     marginTop: "20px",
     padding: "13px 20px",
@@ -564,6 +607,7 @@ const styles = {
     fontWeight: "600",
     cursor: "pointer",
   },
+
   refreshButton: {
     padding: "11px 17px",
     background: "#fff",
@@ -571,18 +615,32 @@ const styles = {
     borderRadius: "7px",
     cursor: "pointer",
   },
+
+  logoutButton: {
+    padding: "11px 17px",
+    background: "#fff",
+    border: "1px solid #d0d5dd",
+    borderRadius: "7px",
+    color: "#b42318",
+    textDecoration: "none",
+    fontWeight: "600",
+  },
+
   error: {
     padding: "12px",
     background: "#feecec",
     color: "#b42318",
     borderRadius: "7px",
+    overflowWrap: "anywhere",
   },
+
   success: {
     padding: "12px",
     background: "#e8f7ed",
     color: "#18743b",
     borderRadius: "7px",
   },
+
   report: {
     marginTop: "22px",
     padding: "18px",
@@ -590,6 +648,7 @@ const styles = {
     border: "1px solid #dce5fa",
     borderRadius: "8px",
   },
+
   reportText: {
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
@@ -597,14 +656,17 @@ const styles = {
     lineHeight: "1.7",
     fontSize: "14px",
   },
+
   tableWrapper: {
     overflowX: "auto",
   },
+
   table: {
     width: "100%",
     borderCollapse: "collapse",
     textAlign: "left",
   },
+
   cell: {
     borderBottom: "1px solid #e5e7eb",
     padding: "12px",
